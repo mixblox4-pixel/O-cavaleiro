@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>RPG Cavaleiro PRO</title>
+
+<style>
+/* TELA DEITADA */
+body {
+    margin:0;
+    background:#0b0b0b;
+    color:white;
+    font-family:Arial, sans-serif;
+    overflow:hidden;
+}
+
+/* HUD */
+#hud {
+    position:fixed;
+    top:0;
+    left:0;
+    width:100%;
+    height:60px;
+    background:#1a1a1a;
+    display:flex;
+    align-items:center;
+    justify-content:space-around;
+    border-bottom:3px solid purple;
+    z-index:10;
+}
+
+/* GAME */
+#game {
+    position:absolute;
+    top:60px;
+    left:0;
+    width:100vw;
+    height:calc(100vh - 120px);
+    background:#222;
+    overflow:hidden;
+}
+
+/* PLAYER */
+#player {
+    width:45px;
+    height:45px;
+    position:absolute;
+    left:80px;
+    top:200px;
+}
+#player::after {
+    content:"🛡️";
+    font-size:36px;
+}
+
+/* ENEMY */
+.enemy {
+    width:45px;
+    height:45px;
+    position:absolute;
+}
+.enemy::after {
+    content:"👹";
+    font-size:36px;
+}
+
+/* COIN */
+.coin {
+    width:22px;
+    height:22px;
+    background:gold;
+    border-radius:50%;
+    position:absolute;
+}
+
+/* BLOCK */
+.block {
+    width:70px;
+    height:70px;
+    background:purple;
+    position:absolute;
+}
+
+/* CONTROLS */
+#controls {
+    position:fixed;
+    bottom:0;
+    width:100%;
+    height:60px;
+    background:#1a1a1a;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    gap:10px;
+    border-top:3px solid purple;
+}
+
+button {
+    padding:10px 14px;
+    font-size:16px;
+    cursor:pointer;
+}
+
+/* ADM PANEL */
+#adminPanel {
+    position:fixed;
+    right:10px;
+    top:70px;
+    width:260px;
+    background:#111;
+    border:2px solid gold;
+    padding:10px;
+    display:none;
+}
+</style>
+</head>
+
+<body>
+
+<div id="hud">
+    👤 Jogador: <span id="playerName"></span>
+    ❤️ Vida: <span id="life">100</span>
+    💰 Moedas: <span id="coins">0</span>
+    👑 Status: <span id="status">NORMAL</span>
+    <button onclick="ativarVIP()">⭐ VIP</button>
+</div>
+
+<div id="game">
+    <div id="player"></div>
+
+    <!-- BLOCOS -->
+    <div class="block" style="left:300px;top:150px;"></div>
+    <div class="block" style="left:600px;top:280px;"></div>
+
+    <!-- MOEDAS -->
+    <div class="coin" style="left:400px;top:100px;"></div>
+    <div class="coin" style="left:800px;top:200px;"></div>
+    <div class="coin" style="left:1000px;top:350px;"></div>
+
+    <!-- INIMIGO -->
+    <div class="enemy" id="enemy" style="left:900px;top:250px;"></div>
+</div>
+
+<div id="controls">
+    <button onclick="move(0,-20)">⬆️</button>
+    <button onclick="move(-20,0)">⬅️</button>
+    <button onclick="attack()">⚔️</button>
+    <button onclick="move(20,0)">➡️</button>
+    <button onclick="move(0,20)">⬇️</button>
+</div>
+
+<div id="adminPanel">
+    <h3>👑 PAINEL ADM</h3>
+    <div id="accessList"></div>
+</div>
+
+<script>
+const player = document.getElementById("player");
+const game = document.getElementById("game");
+
+let life = 100;
+let coins = 0;
+let vip = false;
+let adm = false;
+
+/* LOGIN */
+let nome = localStorage.getItem("rpg_nome");
+if (!nome) {
+    nome = prompt("Digite seu nome:");
+    localStorage.setItem("rpg_nome", nome);
+}
+document.getElementById("playerName").innerText = nome;
+
+/* REGISTRO DE ACESSO */
+let acessos = JSON.parse(localStorage.getItem("rpg_acessos")) || [];
+if (!acessos.includes(nome)) {
+    acessos.push(nome);
+    localStorage.setItem("rpg_acessos", JSON.stringify(acessos));
+}
+
+/* VIP / ADM */
+function ativarVIP() {
+    const senha = prompt("Digite a senha:");
+    if (senha === "vip_rpg_777") {
+        vip = true;
+        life = 200;
+        document.getElementById("status").innerText = "VIP ⭐";
+        document.getElementById("life").innerText = life;
+        alert("VIP ATIVADO!");
+    } else if (senha === "adm_master_999") {
+        vip = true;
+        adm = true;
+        life = 300;
+        document.getElementById("status").innerText = "ADM 👑";
+        document.getElementById("life").innerText = life;
+        mostrarADM();
+        alert("MODO ADM ATIVADO!");
+    } else {
+        alert("Senha errada");
+    }
+}
+
+/* ADM PANEL */
+function mostrarADM() {
+    document.getElementById("adminPanel").style.display = "block";
+    const list = document.getElementById("accessList");
+    list.innerHTML = "";
+    acessos.forEach(a => {
+        list.innerHTML += "👤 " + a + "<br>";
+    });
+}
+
+/* MOVIMENTO */
+function move(dx, dy) {
+    let x = player.offsetLeft + dx;
+    let y = player.offsetTop + dy;
+
+    if (x < 0 || y < 0 ||
+        x > game.clientWidth - 50 ||
+        y > game.clientHeight - 50) return;
+
+    player.style.left = x + "px";
+    player.style.top = y + "px";
+
+    collectCoins();
+    enemyHit();
+}
+
+/* MOEDAS */
+function collectCoins() {
+    document.querySelectorAll(".coin").forEach(c => {
+        if (collision(player, c)) {
+            c.remove();
+            coins += vip ? 2 : 1;
+            document.getElementById("coins").innerText = coins;
+        }
+    });
+}
+
+/* ATAQUE */
+function attack() {
+    const enemy = document.getElementById("enemy");
+    if (enemy && collision(player, enemy)) {
+        enemy.remove();
+        alert("Inimigo derrotado!");
+    }
+}
+
+/* DANO */
+function enemyHit() {
+    const enemy = document.getElementById("enemy");
+    if (enemy && collision(player, enemy)) {
+        life -= adm ? 0 : vip ? 1 : 2;
+        document.getElementById("life").innerText = life;
+        if (life <= 0) {
+            alert("Você morreu");
+            location.reload();
+        }
+    }
+}
+
+/* COLISÃO */
+function collision(a,b){
+    return !(
+        a.offsetLeft + 40 < b.offsetLeft ||
+        a.offsetLeft > b.offsetLeft + 40 ||
+        a.offsetTop + 40 < b.offsetTop ||
+        a.offsetTop > b.offsetTop + 40
+    );
+}
+</script>
+
+</body>
+</html>
